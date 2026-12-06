@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Пустынный попугай — PS1</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:#17131a;color:#f8e6bd;font-family:monospace}
+body{display:flex;justify-content:center;align-items:center;padding:12px}
+main{width:min(960px,100%)}
+h1{margin:0 0 8px;color:#ffd36a;font-size:clamp(20px,4vw,30px);letter-spacing:2px}
+p{margin:0 0 10px;color:#d4c19b;font-size:13px;line-height:1.4}
+canvas{width:100%;display:block;aspect-ratio:16/9;background:#d98b55;border:4px solid #806044;image-rendering:pixelated;touch-action:none}
+.hud{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:9px 2px;font-weight:bold;font-size:13px}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:center}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;max-width:240px}
+button{border:2px solid #e9b65f;background:#75412f;color:#fff0cb;border-radius:7px;padding:12px 8px;font:bold 14px monospace;touch-action:none;user-select:none}
+button:active,button.down{background:#c56a3e;transform:translateY(1px)}
+.pad button{min-height:46px;font-size:18px}
+.fire{min-height:100px;background:#9d342e;font-size:18px}
+.actions{display:flex;gap:8px;margin-top:9px;flex-wrap:wrap}
+.actions button{min-height:42px}
+@media(min-width:700px){.controls{grid-template-columns:240px 1fr}.fire{max-width:220px}}
+</style>
+</head>
+<body>
+<main>
+<h1>ПУСТЫННЫЙ ПОПУГАЙ</h1>
+<p>Лети над пустыней и сбивай летающие мишени семечками. На телефоне держи кнопки управления пальцами.</p>
+<canvas id="game" width="640" height="360"></canvas>
+<div class="hud"><span id="score">ОЧКИ: 0</span><span id="lives">ЖИЗНИ: 3</span><span id="state">ГОТОВ К ПОЛЁТУ</span></div>
+<div class="controls">
+  <div class="pad">
+    <span></span><button data-key="up">▲</button><span></span>
+    <button data-key="left">◀</button><button data-key="down">▼</button><button data-key="right">▶</button>
+  </div>
+  <button class="fire" id="fire">БРОСИТЬ<br>СЕМЕЧКО</button>
+</div>
+<div class="actions"><button id="start">НАЧАТЬ / ЗАНОВО</button><span style="font-size:12px;color:#cbb98f;align-self:center">На компьютере: стрелки или WASD, пробел — бросить семечко.</span></div>
+</main>
+<script>
+(()=>{
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+const scoreEl=document.getElementById('score'),livesEl=document.getElementById('lives'),stateEl=document.getElementById('state');
+const W=640,H=360,held={up:false,down:false,left:false,right:false};
+let bird,shots,targets,score,lives,frame,playing,gameOver,lastShot=0;
+function reset(){bird={x:115,y:150};shots=[];targets=[];score=0;lives=3;frame=0;playing=true;gameOver=false;lastShot=0;stateEl.textContent='ПОЛЁТ!';hud()}
+function hud(){scoreEl.textContent='ОЧКИ: '+score;livesEl.textContent='ЖИЗНИ: '+lives}
+function background(){
+ let g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#66758d');g.addColorStop(.55,'#e6a06a');g.addColorStop(1,'#f3c47c');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+ ctx.fillStyle='#ffe0a0';ctx.beginPath();ctx.arc(520,72,29,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='#986653';ctx.beginPath();ctx.moveTo(0,235);for(let x=0;x<=W;x+=32)ctx.lineTo(x,207+Math.sin((x+frame*.35)/58)*20);ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.fill();
+ ctx.fillStyle='#c17a50';ctx.beginPath();ctx.moveTo(0,286);for(let x=0;x<=W;x+=28)ctx.lineTo(x,260+Math.sin((x+frame*.6)/47)*17);ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.fill();
+ ctx.fillStyle='#e8ad68';for(let i=0;i<7;i++){let x=((i*115-frame*.8)%(W+150)+W+150)%(W+150)-75;ctx.beginPath();ctx.ellipse(x,320+(i%3)*8,70,13,0,0,Math.PI*2);ctx.fill()}
+ for(let i=0;i<5;i++){let x=((i*170-frame*.7)%(W+60)+W+60)%(W+60)-30;ctx.fillStyle='#66564a';ctx.fillRect(x,265,7,25);ctx.fillRect(x-5,271,5,10);ctx.fillRect(x+7,269,5,11)}
+}
+function drawBird(){ctx.save();ctx.translate(Math.round(bird.x),Math.round(bird.y));
+ctx.fillStyle='#1b6c55';ctx.fillRect(-22,-8,38,20);ctx.fillStyle='#36a66c';ctx.fillRect(-14,-17,24,13);ctx.fillRect(-7,-22,13,8);
+ctx.fillStyle='#e8c84f';ctx.fillRect(12,-12,15,10);ctx.fillStyle='#d85a37';ctx.fillRect(23,-9,9,5);
+ctx.fillStyle='#eee0a8';ctx.fillRect(5,-16,4,4);ctx.fillStyle='#171717';ctx.fillRect(6,-15,2,2);
+ctx.fillStyle='#168b83';ctx.fillRect(-29,-5,10,7);ctx.fillRect(-35,-2,9,5);
+ctx.fillStyle='#f1b64e';ctx.fillRect(-8,10,4,8);ctx.fillRect(2,10,4,8);ctx.restore()}
+function drawTarget(t){ctx.fillStyle=t.color;ctx.beginPath();ctx.ellipse(t.x,t.y,12,15,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#ffe6c4';ctx.fillRect(t.x-4,t.y-6,3,5);ctx.strokeStyle='#654b3d';ctx.beginPath();ctx.moveTo(t.x,t.y+15);ctx.lineTo(t.x,t.y+24);ctx.stroke();ctx.fillStyle='#73533d';ctx.fillRect(t.x-5,t.y+24,10,6)}
+function draw(){
+ background();targets.forEach(drawTarget);
+ shots.forEach(s=>{ctx.fillStyle='#fff0a8';ctx.fillRect(s.x,s.y,8,5);ctx.fillStyle='#a77a36';ctx.fillRect(s.x+5,s.y,3,5)});
+ drawBird();
+ if(!playing){ctx.fillStyle='rgba(20,18,24,.66)';ctx.fillRect(0,0,W,H);ctx.textAlign='center';ctx.fillStyle='#ffe3a0';ctx.font='bold 27px monospace';ctx.fillText(gameOver?'ПОЛЁТ ОКОНЧЕН':'ПУСТЫННЫЙ ПОПУГАЙ',W/2,145);ctx.font='15px monospace';ctx.fillText(gameOver?'Счёт: '+score+' — нажми «НАЧАТЬ»':'Нажми «НАЧАТЬ / ЗАНОВО»',W/2,180)}
+}
+function shoot(){if(!playing)return;let now=performance.now();if(now-lastShot<220)return;lastShot=now;shots.push({x:bird.x+26,y:bird.y-2})}
+function endLife(){lives--;hud();if(lives<=0){playing=false;gameOver=true;stateEl.textContent='КОНЕЦ ИГРЫ'}else{bird.x=115;bird.y=150;stateEl.textContent='ОСТОРОЖНО! ОСТАЛОСЬ ЖИЗНЕЙ: '+lives}}
+function update(){
+ if(playing){
+  frame++;
+  let dx=(held.right?1:0)-(held.left?1:0),dy=(held.down?1:0)-(held.up?1:0);
+  bird.x=Math.max(42,Math.min(300,bird.x+dx*3.1));bird.y=Math.max(42,Math.min(245,bird.y+dy*3.1));
+  if(frame%85===0)targets.push({x:W+20,y:55+Math.random()*165,v:1.7+Math.random()*1.1,color:['#e85c58','#f4d04f','#7dc6d0'][Math.floor(Math.random()*3)]});
+  targets.forEach(t=>t.x-=t.v);
+  shots.forEach(s=>s.x+=7);
+  for(let i=targets.length-1;i>=0;i--){let t=targets[i],hit=-1;for(let j=shots.length-1;j>=0;j--){if(Math.abs(shots[j].x-t.x)<14&&Math.abs(shots[j].y-t.y)<18){hit=j;break}}
+   if(hit>=0){shots.splice(hit,1);targets.splice(i,1);score+=10;hud()}
+   else if(t.x< -25){targets.splice(i,1);endLife()}
+  }
+  shots=shots.filter(s=>s.x<W+10);
+ }
+ draw();requestAnimationFrame(update)
+}
+document.querySelectorAll('[data-key]').forEach(btn=>{
+ const k=btn.dataset.key;
+ const on=e=>{e.preventDefault();held[k]=true;btn.classList.add('down');try{btn.setPointerCapture(e.pointerId)}catch(_){}};
+ const off=e=>{e.preventDefault();held[k]=false;btn.classList.remove('down')};
+ btn.addEventListener('pointerdown',on);btn.addEventListener('pointerup',off);btn.addEventListener('pointercancel',off);btn.addEventListener('lostpointercapture',off);
+});
+const fire=document.getElementById('fire');
+fire.addEventListener('pointerdown',e=>{e.preventDefault();shoot();fire.classList.add('down')});
+['pointerup','pointercancel','lostpointercapture'].forEach(ev=>fire.addEventListener(ev,e=>{e.preventDefault();fire.classList.remove('down')}));
+document.getElementById('start').addEventListener('click',reset);
+window.addEventListener('keydown',e=>{let k=e.key.toLowerCase();if(k==='arrowup'||k==='w')held.up=true;if(k==='arrowdown'||k==='s')held.down=true;if(k==='arrowleft'||k==='a')held.left=true;if(k==='arrowright'||k==='d')held.right=true;if(e.code==='Space'){e.preventDefault();shoot()}});
+window.addEventListener('keyup',e=>{let k=e.key.toLowerCase();if(k==='arrowup'||k==='w')held.up=false;if(k==='arrowdown'||k==='s')held.down=false;if(k==='arrowleft'||k==='a')held.left=false;if(k==='arrowright'||k==='d')held.right=false});
+reset();update();
+})();
+</script>
+</body></html>
